@@ -30,9 +30,9 @@ How to build this without drowning. Nine phases, each a **vertical slice** that 
 **Goal:** the app boots, connects to Postgres, and answers `GET /healthz`. Nothing else.
 **Concept:** *walking skeleton* — the thinnest slice that exercises every layer end-to-end, so the scary integration (does my app actually reach the DB?) is solved first.
 
-- [ ] Solution + projects: `Api`, `Worker`, `Core` (pure domain, no I/O), `Infrastructure` (Dapper/Npgsql). Relay/Worker split comes later.
+- [ ] Solution + projects: `Api`, `Core` (pure domain, no I/O — entities live here), `Infrastructure` (EF Core code-first + Npgsql, DbContext + migrations). Worker/Relay projects get added in P2/P5.
 - [ ] `docker-compose.yml` with **Postgres 16 only**.
-- [ ] Migration runner (raw SQL files applied at startup, or a tiny runner). Pick SQL-first — you want to *see* the DDL, same reasoning as flashapp's startup schema.
+- [ ] EF Core **code-first** migrations: model the entities, `dotnet ef migrations add InitialCreate`, apply with `dotnet ef database update`. You still *see* the generated DDL in the migration file — and get a model snapshot + rollback for free. (A design-time `IDesignTimeDbContextFactory` lets the tooling build migrations without booting the API host.)
 - [ ] `GET /healthz` (liveness) and `GET /readyz` (can it reach Postgres?).
 - [ ] `appsettings` + connection string wired through DI.
 
@@ -63,7 +63,7 @@ How to build this without drowning. Nine phases, each a **vertical slice** that 
 **Concept:** *atomic claim* (`FOR UPDATE SKIP LOCKED`) so two workers never grab the same row, and *HMAC signing* so receivers can trust the payload.
 
 - [ ] `samples/ChaosReceiver`: a subscriber that verifies the HMAC signature and dedups by `X-Event-Id`. Add `?fail=` / `?delay=` knobs now — you'll need them in P3.
-- [ ] Worker loop: claim a batch with `SELECT … FOR UPDATE SKIP LOCKED` → `UPDATE … RETURNING`.
+- [ ] Worker loop: claim a batch with `SELECT … FOR UPDATE SKIP LOCKED` → `UPDATE … RETURNING`. (EF owns the model, so run this one hot query as raw SQL via `FromSqlInterpolated` / `ExecuteSqlRawAsync` — EF doesn't model `SKIP LOCKED`.)
 - [ ] HMAC-SHA256 over `"{timestamp}.{rawBody}"`; attach `X-Event-Id`, `X-Timestamp`, `X-Signature`.
 - [ ] `HttpClient` via `IHttpClientFactory` (avoid socket exhaustion), 10s timeout.
 - [ ] 2xx → `succeeded`. (Failure handling is the *next* phase — keep this one happy-path.)

@@ -198,7 +198,7 @@ The invariant: **Redis can be flushed at any moment and the system stays correct
 - **API**: stateless (no sessions, no in-memory state) → nginx round-robin, `docker compose up --scale api=3`. Stateless-ness is *the* precondition for horizontal scaling; sticky sessions are a smell.
 - **Workers**: `--scale worker=4` — competing consumers; the broker balances via prefetch. No coordination code at all.
 - **Relay**: 1 instance is enough; ×N is safe because the outbox claim uses `SKIP LOCKED` (and a double-publish is absorbed by consumer dedup anyway).
-- **Postgres**: writes stay on the primary (single-writer is a *feature* — no write conflicts); reads fan out to replicas. App-level routing: two `NpgsqlDataSource` instances (`IWriteDb` → primary, `IReadDb` → replicas) injected where appropriate. (Npgsql also has multi-host connection strings with target-session-attributes routing — worth evaluating, verify the current syntax before relying on it.)
+- **Postgres**: writes stay on the primary (single-writer is a *feature* — no write conflicts); reads fan out to replicas. App-level routing: two `DbContext` configurations (a write context → primary, a read context → replicas) injected where appropriate. (Npgsql also has multi-host connection strings with target-session-attributes routing — worth evaluating, verify the current syntax before relying on it.)
 - **Replication setup**: official `postgres:16` images — replica runs `pg_basebackup` from the primary + `standby.signal` via a small init script. (The bitnami image used to make this trivial with env vars, but Broadcom moved Bitnami images to a restricted catalog in 2025 — doing it manually is also better learning.)
 
 ## Security
@@ -261,11 +261,12 @@ curl -X POST :8080/v1/events -H 'X-Api-Key: dev' -H 'Idempotency-Key: demo-1' \
 | 2 | Raw `RabbitMQ.Client` | MassTransit | The exchanges/acks/prefetch/DLX primitives *are* the syllabus; MassTransit hides exactly that. At work you'd likely pick MassTransit (note: v9 moves to commercial licensing; v8 stays OSS) — knowing what it abstracts is the senior edge |
 | 3 | TTL+DLX tier queues | delayed-message plugin | Plugin = extra dependency with clustering caveats; tiers are core-feature-only and interview-explainable |
 | 4 | Outbox relay polling | CDC (Debezium) | Debezium is the industrial answer but a huge operational bite for a portfolio; polling relay teaches the same invariant |
-| 5 | Two `NpgsqlDataSource` (read/write) | driver multi-host magic | Explicit `IReadDb`/`IWriteDb` makes routing decisions visible and testable; consistency rules live in code review, not connection-string trivia |
+| 5 | Two `DbContext` configs (read→replicas, write→primary) | one context / driver multi-host magic | Explicit read vs write contexts make routing decisions visible and testable; consistency rules live in code review, not connection-string trivia |
 | 6 | Streaming replication, async | sync replication | Sync = write latency coupled to replica health; webhook reads tolerate staleness. Trade-off documented at the API layer |
 | 7 | nginx LB | YARP | One config file, battle-tested, zero code. YARP listed as stretch — being .NET it's the better *learning* detour |
 | 8 | Redis cache-aside + TTL | write-through / pub-sub invalidation | 30s staleness on endpoint config is acceptable (disabled endpoint stops within 30s); pub/sub invalidation is a stretch |
 | 9 | Sign `timestamp.body` | body only | Replay protection free with the timestamp inside the MAC |
+| 10 | **EF Core code-first** | Dapper | Industry-standard for .NET teams (stronger portfolio signal) + migrations, change tracking, and a model snapshot for free. Cost: the few hot queries (the outbox / delivery claim) drop to raw SQL via `FromSqlInterpolated` — EF owns the other 95%. *(Reverses the original v1 Dapper pick.)* |
 
 ## Stretch goals
 

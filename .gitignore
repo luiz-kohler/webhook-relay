@@ -29,6 +29,10 @@ coverage*.xml
 .DS_Store
 Thumbs.db
 
+# ---- Claude Code local memory (personal, never commit) ----
+CLAUDE.local.md
+.claude/settings.local.json
+
 # ---- Local config & secrets (never commit these) ----
 .env
 *.env
