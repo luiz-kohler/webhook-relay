@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WebhookRelay.Api/WebhookRelay.Api.csproj" />
+    <Project Path="src/WebhookRelay.Core/WebhookRelay.Core.csproj" />
+    <Project Path="src/WebhookRelay.Infrastructure/WebhookRelay.Infrastructure.csproj" />
+  </Folder>
+</Solution>
